@@ -12,7 +12,14 @@ $dir = "D:\GTA6-Clipper\runner"
 Write-Host ""
 Write-Host "Repo: $repoUrl"
 $line = Read-Host "Paste the FULL ./config.cmd line from the GitHub page (Configure section)"
-if ($line -match "--token\s+(\S+)") { $token = $Matches[1] } else { $token = $line.Trim() }
+if ($line -match "--token\s+(\S+)") {
+    $token = $Matches[1]
+} else {
+    Write-Host ""
+    Write-Host "Ye line ghalat hai. GitHub page par Configure section wali line paste karo - wo './config.cmd' se shuru hoti hai."
+    Write-Host "This is the wrong line. Paste the line from the GitHub page that starts with ./config.cmd"
+    exit 1
+}
 
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 Set-Location $dir
