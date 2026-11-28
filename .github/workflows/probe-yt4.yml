@@ -1,0 +1,40 @@
+name: probe-yt4
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install tools
+        run: |
+          pip install -U yt-dlp bgutil-ytdlp-pot-provider
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install && npx tsc
+      - name: Write cookies from secret
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s' "$YT_COOKIES" > /tmp/cookies.txt
+          sed -i 's/\r$//' /tmp/cookies.txt
+          echo "cookie file bytes: $(wc -c < /tmp/cookies.txt)"
+      - name: Start PO token server
+        run: |
+          cd ~/pot/server && (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+          cat /tmp/pot.log
+      - name: Inspect playability and formats
+        run: |
+          set +e
+          for c in default web web_safari tv; do
+            echo "===== client: $c"
+            if [ "$c" = "default" ]; then ARGS=""; else ARGS="--extractor-args youtube:player_client=$c"; fi
+            yt-dlp --cookies /tmp/cookies.txt --no-playlist $ARGS -j "https://www.youtube.com/live/izXcd-bU72k" > /tmp/info.json 2> /tmp/err.txt
+            echo "exit code: $?"
+            echo "--- error/output head:"
+            head -c 400 /tmp/err.txt; echo
+            echo "--- parsed info:"
+            python3 -c "import json; d=json.load(open('/tmp/info.json')); print('title:', d.get('title')); print('is_live:', d.get('is_live'), 'was_live:', d.get('was_live')); print('formats:', len(d.get('formats') or []))" || echo "no json parsed"
+          done
