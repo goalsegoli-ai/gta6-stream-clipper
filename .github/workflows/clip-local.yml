@@ -32,7 +32,10 @@ jobs:
 
       - name: Set up stream-clips (venv, packages, Whisper models)
         shell: powershell
-        run: python worker/streamclips.py setup
+        run: |
+          New-Item -ItemType Directory -Force -Path "D:\streamclips" | Out-Null
+          $env:USERPROFILE = "D:\streamclips"
+          python worker/streamclips.py setup
 
       - name: Make the clips
         shell: powershell
@@ -40,6 +43,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STREAMCLIPS_HOME: ${{ github.workspace }}\out
         run: |
+          $env:USERPROFILE = "D:\streamclips"
           python worker/streamclips.py clip "${{ inputs.url }}" --topic "${{ inputs.topic }}" --clips "${{ inputs.clips }}" --brain api --cookies chrome
 
       - name: Upload the clips
