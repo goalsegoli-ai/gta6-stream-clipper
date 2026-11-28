@@ -1,0 +1,30 @@
+name: models
+
+on:
+  workflow_dispatch:
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List Gemini models for our key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          curl -s "https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}&pageSize=100" -o models.json
+          python3 - <<'PY'
+          import json
+          with open("models.json") as fh:
+              d = json.load(fh)
+          if "error" in d:
+              print("API ERROR:", d["error"].get("message"))
+              raise SystemExit(1)
+          names = []
+          for m in d.get("models", []):
+              methods = m.get("supportedGenerationMethods") or []
+              if "generateContent" in methods:
+                  names.append(m["name"])
+          print(f"{len(names)} model(s) support generateContent:")
+          for n in names:
+              print(" -", n)
+          PY
