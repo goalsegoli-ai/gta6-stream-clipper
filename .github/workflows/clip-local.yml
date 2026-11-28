@@ -1,0 +1,51 @@
+name: clip-local
+
+# Runs on the owner's own PC (self-hosted runner) — used for the end-to-end
+# test. The PC is signed in to YouTube in Chrome and has a home IP, so
+# YouTube's login/bot checks that block datacenter machines do not apply.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Stream / video link (YouTube, Twitch, Kick, ...)"
+        required: true
+        type: string
+      topic:
+        description: "What the clips are about"
+        required: false
+        default: "GTA 6"
+        type: string
+      clips:
+        description: "Clips to make from the stream"
+        required: false
+        default: "2"
+        type: string
+
+jobs:
+  clip:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 350
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up stream-clips (venv, packages, Whisper models)
+        shell: powershell
+        run: python worker/streamclips.py setup
+
+      - name: Make the clips
+        shell: powershell
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STREAMCLIPS_HOME: ${{ github.workspace }}\out
+        run: |
+          python worker/streamclips.py clip "${{ inputs.url }}" --topic "${{ inputs.topic }}" --clips "${{ inputs.clips }}" --brain api --cookies chrome
+
+      - name: Upload the clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: out/
+          if-no-files-found: warn
