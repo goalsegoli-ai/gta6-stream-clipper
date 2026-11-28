@@ -7,7 +7,7 @@
 $ErrorActionPreference = "Stop"
 
 $repoUrl = "https://github.com/goalsegoli-ai/gta6-stream-clipper"
-$dir = "C:\actions-runner"
+$dir = "D:\actions-runner"
 
 Write-Host ""
 Write-Host "Repo: $repoUrl"
