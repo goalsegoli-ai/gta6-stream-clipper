@@ -11,7 +11,8 @@ $dir = "D:\GTA6-Clipper\runner"
 
 Write-Host ""
 Write-Host "Repo: $repoUrl"
-$token = Read-Host "Paste the runner token from the GitHub page (Settings > Actions > Runners > New self-hosted runner)"
+$line = Read-Host "Paste the FULL ./config.cmd line from the GitHub page (Configure section)"
+if ($line -match "--token\s+(\S+)") { $token = $Matches[1] } else { $token = $line.Trim() }
 
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 Set-Location $dir
