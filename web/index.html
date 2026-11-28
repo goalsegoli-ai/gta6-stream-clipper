@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GTA 6 Stream Clipper</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🎬 GTA 6 Stream Clipper</h1>
+      <p>Paste a stream or video link — get ready-to-post vertical clips back.</p>
+    </header>
+
+    <p id="setup-warning" class="msg error hidden">
+      ⚠️ This site is not configured yet (placeholder values in
+      <code>config.js</code>). The owner needs to finish the one-time setup
+      in the README.
+    </p>
+
+    <!-- Logged out -->
+    <section id="login-card" class="card">
+      <p>Sign in with Google to make clips. Sign-in is required so every job
+         belongs to a real account.</p>
+      <button id="login-btn" type="button">Sign in with Google</button>
+      <p id="login-msg" class="msg"></p>
+    </section>
+
+    <!-- Logged in -->
+    <section id="app" class="hidden">
+      <div class="card">
+        <div class="userbar">
+          <img id="user-avatar" alt="" referrerpolicy="no-referrer">
+          <span id="user-email" class="email"></span>
+          <span class="spacer"></span>
+          <button id="logout-btn" type="button" class="secondary">Sign out</button>
+        </div>
+
+        <form id="job-form">
+          <label for="url">Stream / video link</label>
+          <input type="url" id="url" name="url" required
+                 placeholder="https://www.youtube.com/watch?v=…">
+          <label for="topic">Topic</label>
+          <input type="text" id="topic" name="topic" value="GTA 6">
+          <input type="submit" value="Make my clips">
+        </form>
+        <p class="msg">Free &amp; fast for everyone at launch. Fair use:
+           one job at a time per account — a new link can be submitted once
+           the current job finishes. Clips usually take a few minutes.</p>
+        <p id="form-msg" class="msg"></p>
+      </div>
+
+      <div class="card">
+        <h2>My clips</h2>
+        <div id="jobs-list"><p class="msg">Loading…</p></div>
+      </div>
+    </section>
+
+    <footer>Long streams in, vertical clips out — TikTok, Reels &amp; Shorts ready.</footer>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+</body>
+</html>
