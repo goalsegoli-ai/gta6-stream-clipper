@@ -1,0 +1,22 @@
+name: probe-yt
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install yt-dlp
+        run: pip install -U yt-dlp
+      - name: Raw error, default client
+        run: |
+          set +e
+          yt-dlp --no-playlist -j "https://www.youtube.com/live/izXcd-bU72k" 2>&1 | head -c 2000
+          echo "---- done default"
+      - name: Try player clients for audio
+        run: |
+          set +e
+          for c in ios android tv web_safari web_embedded mweb; do
+            echo "===== client: $c"
+            yt-dlp --no-playlist --extractor-args "youtube:player_client=$c" -f "bestaudio/best" --simulate --no-warnings "https://www.youtube.com/live/izXcd-bU72k" 2>&1 | head -c 600
+            echo
+          done
