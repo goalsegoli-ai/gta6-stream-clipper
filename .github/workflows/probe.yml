@@ -1,0 +1,26 @@
+name: probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+      - name: Probe from GitHub cloud
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 probe.py
+
+  pc:
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+      - name: Probe from this PC
+        shell: powershell
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python probe.py
