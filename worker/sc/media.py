@@ -23,7 +23,10 @@ def ytdlp_args(url, cookies=None):
                 args += ["--js-runtimes", f"{runtime}:{path}"]
                 break
     if cookies:
-        args += ["--cookies-from-browser", cookies]
+        if cookies.endswith(".txt"):
+            args += ["--cookies", cookies]
+        else:
+            args += ["--cookies-from-browser", cookies]
     return args
 
 
