@@ -44,7 +44,7 @@ jobs:
           STREAMCLIPS_HOME: ${{ github.workspace }}\out
         run: |
           $env:USERPROFILE = "D:\GTA6-Clipper\home"
-          python worker/streamclips.py clip "${{ inputs.url }}" --topic "${{ inputs.topic }}" --clips "${{ inputs.clips }}" --brain api --cookies chrome
+          python worker/streamclips.py clip "${{ inputs.url }}" --topic "${{ inputs.topic }}" --clips "${{ inputs.clips }}" --brain api --cookies firefox
 
       - name: Upload the clips
         if: always()
