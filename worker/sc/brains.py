@@ -35,8 +35,8 @@ HOST_HINTS = {
     "opencode": ("OPENCODE", "OPENCODE_BIN_PATH"),
 }
 
-API_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite",
-              "gemini-2.0-flash-lite", "gemini-1.5-flash")
+API_MODELS = ("gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-3.8-flash",
+              "gemini-3.5-flash", "gemini-flash-latest", "gemma-4-31b-it")
 
 _api_model_ok = None
 
@@ -66,7 +66,7 @@ def _ask_api(prompt, model=None):
         try:
             reply = _ask_api_model(prompt, key, candidate)
         except Problem as exc:
-            if "MODEL 404" not in str(exc) and "QUOTA 429" not in str(exc):
+            if "MODEL 404" not in str(exc) and "QUOTA 429" not in str(exc) and "BUSY 503" not in str(exc):
                 raise
             last = exc
             continue
@@ -93,6 +93,8 @@ def _ask_api_model(prompt, key, model):
         if exc.code == 429:
             raise Problem(f"[QUOTA 429] the Gemini API is out of quota for model '{model}'. "
                           f"Wait a bit or set GEMINI_MODEL to another model. ({detail[:400]}") from None
+        if exc.code == 503:
+            raise Problem(f"[BUSY 503] the Gemini API is busy for model '{model}'. ({detail[:400]}") from None
         raise Problem(f"Gemini API failed ({exc.code}): {detail[:400]}") from None
     except urllib.error.URLError as exc:
         raise Problem(f"could not reach the Gemini API: {exc}") from None
