@@ -105,8 +105,9 @@ def _ask_api_model(prompt, key, model):
     return "\n".join(parts)
 
 
-def ask(prompt, backend="api", model=None):
+def ask(brain, prompt, model=None, scratch=None):
     """Ask one prompt. CLI backends run with the prompt on stdin; api calls the REST API."""
+    backend = brain
     if backend == "api":
         return _ask_api(prompt, model)
     if backend == "opencode":
