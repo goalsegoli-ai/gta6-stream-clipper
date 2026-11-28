@@ -1,0 +1,37 @@
+name: probe-yt3
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install tools
+        run: |
+          pip install -U yt-dlp bgutil-ytdlp-pot-provider
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install && npx tsc
+      - name: Write cookies from secret
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s' "$YT_COOKIES" > /tmp/cookies.txt
+          sed -i 's/\r$//' /tmp/cookies.txt
+          echo "cookie file bytes: $(wc -c < /tmp/cookies.txt)"
+          echo "cookie file lines: $(wc -l < /tmp/cookies.txt)"
+          echo "youtube.com lines: $(grep -c 'youtube.com' /tmp/cookies.txt || true)"
+      - name: Start PO token server
+        run: |
+          cd ~/pot/server && (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+          cat /tmp/pot.log
+      - name: Try clients with cookies + PO token
+        run: |
+          set +e
+          for c in tv web_safari web ios android; do
+            echo "===== client: $c"
+            yt-dlp --cookies /tmp/cookies.txt --no-playlist --extractor-args "youtube:player_client=$c" -f "bestaudio/best" --simulate --no-warnings "https://www.youtube.com/live/izXcd-bU72k" 2>&1 | head -c 500
+            echo
+          done
