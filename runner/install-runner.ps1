@@ -18,11 +18,9 @@ Set-Location $dir
 
 if (-not (Test-Path ".\config.cmd")) {
     Write-Host "Downloading the GitHub Actions runner..."
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/actions/runner/releases/latest"
-    $asset = $release.assets | Where-Object { $_.name -like "actions-runner-win-x64-*.zip" } | Select-Object -First 1
-    if (-not $asset) { throw "Could not find the Windows x64 runner download." }
-    $zip = Join-Path $dir $asset.name
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
+    $zipUrl = "https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-win-x64-2.338.2.zip"
+    $zip = Join-Path $dir "actions-runner-win-x64-2.338.2.zip"
+    Invoke-WebRequest -Uri $zipUrl -OutFile $zip
     Expand-Archive -Path $zip -DestinationPath $dir -Force
     Remove-Item $zip
 }
