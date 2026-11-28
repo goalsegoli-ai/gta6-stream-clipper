@@ -18,10 +18,9 @@ IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 
 DATA = Path(os.environ.get("STREAMCLIPS_HOME", Path.home() / "StreamClips"))
-CACHE = DATA / ".cache"
 ENV_DIR = Path.home() / ".streamclips"
+CACHE = ENV_DIR / "cache"
 MODELS = ENV_DIR / "models"
-
 _print_lock = threading.Lock()
 _thread = threading.local()
 _t0 = time.time()
