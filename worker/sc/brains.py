@@ -60,10 +60,10 @@ def _ask_api(prompt, model=None):
         return _ask_api_model(prompt, key, chosen)
     global _api_model_ok
     order = list(API_MODELS)
-        if _api_model_ok in order:
-                    order.remove(_api_model_ok)
-                    order.insert(0, _api_model_ok)
-            last = None
+    if _api_model_ok in order:
+        order.remove(_api_model_ok)
+        order.insert(0, _api_model_ok)
+    last = None
     for candidate in order:
         try:
             reply = _ask_api_model(prompt, key, candidate)
@@ -71,8 +71,8 @@ def _ask_api(prompt, model=None):
             if "MODEL 404" not in str(exc) and "QUOTA 429" not in str(exc) and "BUSY 503" not in str(exc):
                 raise
             if candidate == _api_model_ok:
-                                _api_model_ok = None
-                last = exc
+                _api_model_ok = None
+            last = exc
             continue
         _api_model_ok = candidate
         return reply
