@@ -1,0 +1,144 @@
+name: clip
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Stream / video link (YouTube, Twitch, Kick, ...)"
+        required: true
+        type: string
+      topic:
+        description: "What the clips are about"
+        required: false
+        default: "GTA 6"
+        type: string
+      clips:
+        description: "Clips to make from the stream"
+        required: false
+        default: "3"
+        type: string
+      job_id:
+        description: "Supabase job id (set by the website dispatch; empty for manual runs)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg and deno
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the stream-clips environment
+        uses: actions/cache@v4
+        with:
+          path: ~/.streamclips
+          key: streamclips-${{ runner.os }}-${{ hashFiles('worker/setup_env.py', 'worker/streamclips.py') }}
+          restore-keys: |
+            streamclips-${{ runner.os }}-
+
+      - name: Set up stream-clips (venv, packages, Whisper models)
+        run: python worker/streamclips.py setup
+
+      - name: Mark the job as processing
+        if: inputs.job_id != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          printf '{"status": "processing"}' > payload.json
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/jobs?id=eq.${JOB_ID}" \
+            -H "apikey: ${SUPABASE_SERVICE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            --data-binary @payload.json || echo "warning: status update failed"
+
+      - name: Make the clips
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STREAMCLIPS_HOME: ${{ github.workspace }}/out
+        run: |
+          python worker/streamclips.py clip "${{ inputs.url }}" \
+            --topic "${{ inputs.topic }}" \
+            --clips "${{ inputs.clips }}" \
+            --brain api
+
+      - name: Upload clips to R2 and mark the job done
+        if: success() && inputs.job_id != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          : > urls.txt
+          i=0
+          while IFS= read -r f; do
+            i=$((i + 1))
+            key="jobs/${JOB_ID}/clip-${i}.mp4"
+            aws s3 cp "$f" "s3://${R2_BUCKET}/${key}" \
+              --endpoint-url "$ENDPOINT" --content-type video/mp4
+            echo "${R2_PUBLIC_BASE%/}/${key}" >> urls.txt
+          done < <(find out -type f -name '*.mp4' | sort)
+          if [ ! -s urls.txt ]; then
+            echo "No clip .mp4 files were produced"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          urls = [line.strip() for line in open("urls.txt") if line.strip()]
+          payload = {"status": "done", "clips": urls, "error": None}
+          with open("payload.json", "w") as fh:
+              json.dump(payload, fh)
+          PY
+          curl -sf -X PATCH "${SUPABASE_URL}/rest/v1/jobs?id=eq.${JOB_ID}" \
+            -H "apikey: ${SUPABASE_SERVICE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            --data-binary @payload.json
+
+      - name: Mark the job as error
+        if: failure() && inputs.job_id != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          printf '{"status": "error", "error": "Processing failed in GitHub Actions - see the workflow run log."}' > payload.json
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/jobs?id=eq.${JOB_ID}" \
+            -H "apikey: ${SUPABASE_SERVICE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            --data-binary @payload.json || true
+
+      - name: Upload the clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: out/
+          if-no-files-found: warn
