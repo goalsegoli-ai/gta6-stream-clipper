@@ -1,0 +1,64 @@
+name: probe-clients2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set up yt-dlp with the unlock stack (no cookies)
+        run: |
+          pip install -q -U yt-dlp yt-dlp-ejs bgutil-ytdlp-pot-provider
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install --silent && npx tsc
+          (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+          yt-dlp --version
+
+      - name: LIST of clients + youtu.be URL (the tool's exact command)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr,tv_embedded,web_embedded,ios,mweb" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" > /tmp/out1.json 2>/tmp/err1.txt || true
+          grep -q '"formats"' /tmp/out1.json && echo PASS || { echo FAIL; tail -3 /tmp/err1.txt; exit 1; }
+
+      - name: SINGLE android_vr + youtu.be URL
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" > /tmp/out2.json 2>/tmp/err2.txt || true
+          grep -q '"formats"' /tmp/out2.json && echo PASS || { echo FAIL; tail -3 /tmp/err2.txt; exit 1; }
+
+      - name: SINGLE android_vr + watch URL
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr" \
+            "https://www.youtube.com/watch?v=x1o8ZmdbPGY" > /tmp/out3.json 2>/tmp/err3.txt || true
+          grep -q '"formats"' /tmp/out3.json && echo PASS || { echo FAIL; tail -3 /tmp/err3.txt; exit 1; }
+
+      - name: SINGLE tv_embedded + youtu.be URL
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=tv_embedded" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" > /tmp/out4.json 2>/tmp/err4.txt || true
+          grep -q '"formats"' /tmp/out4.json && echo PASS || { echo FAIL; tail -3 /tmp/err4.txt; exit 1; }
+
+      - name: REAL audio download via android_vr
+        continue-on-error: true
+        run: |
+          yt-dlp --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr" \
+            -f "ba/w/b" -N 8 --retries 3 \
+            -o "/tmp/audio.%(ext)s" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" 2>/tmp/err5.txt || true
+          ls -la /tmp/audio.* 2>/dev/null
+          f=$(ls /tmp/audio.* 2>/dev/null | head -1)
+          [ -n "$f" ] && [ "$(stat -c%s "$f")" -gt 1000000 ] || { echo FAIL; tail -3 /tmp/err5.txt; exit 1; }
