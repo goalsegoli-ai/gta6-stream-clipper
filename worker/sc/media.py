@@ -92,6 +92,7 @@ def metadata(url, args, work, refresh=False):
     try:
         full = json.loads(run(["yt-dlp", "-J", *args, url], timeout=240))
     except Problem as exc:
+        say(f"yt-dlp metadata error: {str(exc)[:500]}", "warn")
         if "youtu" in url:
             try:
                 return _meta_from_api(url, work)
@@ -164,6 +165,7 @@ def audio(url, args, work, live=False, section=None):
         run(["yt-dlp", *args, *extra, *net_opts, "-f", "ba/w/b", "-N", "8",
              "-o", str(work / "audio.%(ext)s"), url], timeout=4 * 3600)
     except Problem as exc:
+        say(f"yt-dlp audio error: {str(exc)[:500]}", "warn")
         if "youtu" in url and not live and not section:
             try:
                 return _audio_from_api(url, work)
@@ -233,6 +235,7 @@ def video_slice(url, args, start, end, dest: Path, max_height):
              "--download-sections", f"*{max(0, start):.2f}-{end:.2f}",
              "-o", str(dest.with_suffix(".%(ext)s")), url], timeout=1800)
     except Problem as exc:
+        say(f"yt-dlp slice error: {str(exc)[:500]}", "warn")
         if "youtu" in url:
             try:
                 return _slice_from_api(url, start, end, dest, max_height)
