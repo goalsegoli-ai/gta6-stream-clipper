@@ -44,6 +44,7 @@ jobs:
       - name: Control — same command via system Python 3.12 yt-dlp
         continue-on-error: true
         run: |
+          echo "runner IP: $(curl -s -m 20 https://ifconfig.me || echo unknown)"
           pip install -q -U yt-dlp yt-dlp-ejs bgutil-ytdlp-pot-provider
           python3 --version
           yt-dlp --version
