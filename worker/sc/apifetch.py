@@ -7,6 +7,7 @@ download fine from anywhere. No login, no cookies.
 """
 
 import json
+import os
 import re
 import shutil
 import urllib.request
@@ -94,9 +95,41 @@ def pick_video(data, max_height):
     return max(avc or fmts, key=_bitrate)
 
 
+def _remote_size(media_url):
+    """Total byte size from a 1-byte range request's Content-Range, or None."""
+    try:
+        headers = run(["curl", "-sL", "-m", "60", "-r", "0-0",
+                       "-o", os.devnull, "-D", "-", media_url], timeout=90)
+    except Problem:
+        return None
+    m = re.search(r"[Cc]ontent-[Rr]ange:\s*bytes\s+0-0/(\d+)", headers)
+    return int(m.group(1)) if m else None
+
+
 def download(media_url, dest: Path, timeout=3600):
-    run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
-         "-o", str(dest), media_url], timeout=timeout)
+    """Fetch a media URL in ranged chunks. YouTube's media hosts refuse or
+    throttle a plain full-file GET on DASH formats (instant 403 on some IPs,
+    near-zero speed on others); ranged requests are served at full speed —
+    the same trick yt-dlp uses."""
+    size = _remote_size(media_url)
+    if not size:
+        run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
+             "-o", str(dest), media_url], timeout=timeout)
+    else:
+        chunk = 8 * 1024 * 1024
+        part = dest.with_name(dest.name + ".part")
+        pos = 0
+        with open(dest, "wb") as out:
+            while pos < size:
+                end = min(size - 1, pos + chunk - 1)
+                run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
+                     "-r", f"{pos}-{end}", "-o", str(part), media_url],
+                    timeout=timeout)
+                out.write(part.read_bytes())
+                pos = end + 1
+        part.unlink(missing_ok=True)
     if not dest.exists() or dest.stat().st_size == 0:
         raise Problem("apifetch: the download produced no file")
+    if size and dest.stat().st_size != size:
+        raise Problem("apifetch: the download came back incomplete")
     return dest
