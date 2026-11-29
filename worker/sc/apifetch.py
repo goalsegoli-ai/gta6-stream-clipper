@@ -8,6 +8,7 @@ download fine from anywhere. No login, no cookies.
 
 import json
 import re
+import shutil
 import urllib.request
 from pathlib import Path
 
@@ -15,7 +16,8 @@ from .common import Problem, read_json, run, say, write_json
 
 INSTANCES = ("yt.chocolatemoo53.com",)
 
-_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
+_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
 
 def video_id(url):
@@ -24,7 +26,14 @@ def video_id(url):
 
 
 def _get_json(url, timeout=60):
-    req = urllib.request.Request(url, headers=_HEADERS)
+    """GET JSON via curl: the instance refuses Python-urllib fingerprints from
+    datacenter IPs but answers a browser-headed curl from the same machine."""
+    if shutil.which("curl"):
+        out = run(["curl", "-s", "--fail", "-m", str(timeout),
+                   "-H", f"User-Agent: {_UA}", "-H", "Accept: application/json",
+                   url], timeout=timeout + 15)
+        return json.loads(out)
+    req = urllib.request.Request(url, headers={"User-Agent": _UA})
     with urllib.request.urlopen(req, timeout=timeout) as fh:
         return json.loads(fh.read().decode("utf-8"))
 

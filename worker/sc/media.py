@@ -87,8 +87,8 @@ def metadata(url, args, work, refresh=False):
         if "youtu" in url:
             try:
                 return _meta_from_api(url, work)
-            except Problem:
-                pass
+            except Problem as api_exc:
+                say(f"API fallback failed: {str(api_exc)[:200]}", "warn")
         raise friendly(exc, url) from None
     meta = {k: full.get(k) for k in META_KEYS}
     meta["name"] = meta.get("channel") or meta.get("uploader") or "creator"
@@ -159,8 +159,8 @@ def audio(url, args, work, live=False, section=None):
         if "youtu" in url and not live and not section:
             try:
                 return _audio_from_api(url, work)
-            except Problem:
-                pass
+            except Problem as api_exc:
+                say(f"API fallback failed: {str(api_exc)[:200]}", "warn")
         raise friendly(exc, url) from None
     have = _finished(work, "audio")
     if not have:
@@ -228,8 +228,8 @@ def video_slice(url, args, start, end, dest: Path, max_height):
         if "youtu" in url:
             try:
                 return _slice_from_api(url, start, end, dest, max_height)
-            except Problem:
-                pass
+            except Problem as api_exc:
+                say(f"API fallback failed: {str(api_exc)[:200]}", "warn")
         raise friendly(exc, url) from None
     got = _finished(dest.parent, dest.stem)
     if not got:
