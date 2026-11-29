@@ -71,14 +71,6 @@ jobs:
           sleep 3
           cat /tmp/pot.log
 
-      - name: Write the YouTube cookies from the secret
-        env:
-          YT_COOKIES: ${{ secrets.YT_COOKIES }}
-        run: |
-          printf '%s' "$YT_COOKIES" > "${RUNNER_TEMP}/yt-cookies.txt"
-          sed -i 's/\r$//' "${RUNNER_TEMP}/yt-cookies.txt"
-          echo "cookie file bytes: $(wc -c < "${RUNNER_TEMP}/yt-cookies.txt")"
-
       - name: Mark the job as processing
         if: inputs.job_id != ''
         env:
@@ -102,8 +94,7 @@ jobs:
           python worker/streamclips.py clip "${{ inputs.url }}" \
             --topic "${{ inputs.topic }}" \
             --clips "${{ inputs.clips }}" \
-            --brain api \
-            --cookies "${RUNNER_TEMP}/yt-cookies.txt"
+            --brain api
 
       - name: Upload clips to storage and mark the job done
         if: success() && inputs.job_id != ''
