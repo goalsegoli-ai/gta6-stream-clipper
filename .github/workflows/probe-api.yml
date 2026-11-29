@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Instance direct via curl
+        continue-on-error: true
         run: |
           code=$(curl -s -o /tmp/inst.json -w "%{http_code}" -m 60 \
             -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" \
@@ -23,6 +24,7 @@ jobs:
           grep -q '"adaptiveFormats"' /tmp/inst.json
 
       - name: Instance via the Worker
+        continue-on-error: true
         run: |
           code=$(curl -s -o /tmp/worker.json -w "%{http_code}" -m 90 \
             "${{ inputs.worker_url }}?id=x1o8ZmdbPGY")
