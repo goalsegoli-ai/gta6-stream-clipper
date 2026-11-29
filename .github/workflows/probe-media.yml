@@ -81,3 +81,23 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           ffmpeg -y -v error -nostdin -ss 300 -i "$(cat /tmp/aurl.txt)" -t 5 -vn -c:a aac /tmp/slice.m4a \
             && [ -s /tmp/slice.m4a ] && echo "ffmpeg slice OK: $(wc -c < /tmp/slice.m4a) bytes"
+
+      - name: IPv6 egress check
+        continue-on-error: true
+        run: |
+          echo "IPv6 egress: $(curl -6 -s -m 20 https://ifconfig.me || echo NONE)"
+          echo "IPv4 egress: $(curl -4 -s -m 20 https://ifconfig.me || echo NONE)"
+
+      - name: Media range download via curl -6 (forced IPv6)
+        continue-on-error: true
+        run: |
+          code=$(curl -6 -sL -S -m 60 -r 0-1048575 -o /tmp/a6.bin -w "%{http_code}" "$(cat /tmp/aurl.txt)" 2>/tmp/curlerr6.txt || true)
+          echo "HTTP $code, $(wc -c < /tmp/a6.bin) bytes"; cat /tmp/curlerr6.txt
+          [ "$code" = "206" ]
+
+      - name: Media range download via curl -4 (forced IPv4)
+        continue-on-error: true
+        run: |
+          code=$(curl -4 -sL -S -m 60 -r 0-1048575 -o /tmp/a4.bin -w "%{http_code}" "$(cat /tmp/aurl.txt)" 2>/tmp/curlerr4.txt || true)
+          echo "HTTP $code, $(wc -c < /tmp/a4.bin) bytes"; cat /tmp/curlerr4.txt
+          [ "$code" = "206" ]
