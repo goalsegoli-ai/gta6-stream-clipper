@@ -106,30 +106,53 @@ def _remote_size(media_url):
     return int(m.group(1)) if m else None
 
 
-def download(media_url, dest: Path, timeout=3600):
-    """Fetch a media URL in ranged chunks. YouTube's media hosts refuse or
-    throttle a plain full-file GET on DASH formats (instant 403 on some IPs,
-    near-zero speed on others); ranged requests are served at full speed —
-    the same trick yt-dlp uses."""
+def _download_ranged(media_url, dest: Path, timeout):
+    """Fetch in ranged chunks — YouTube's media hosts serve ranged requests
+    at full speed but refuse or throttle a plain full-file GET."""
     size = _remote_size(media_url)
     if not size:
+        raise Problem("no Content-Range from the size probe")
+    chunk = 8 * 1024 * 1024
+    part = dest.with_name(dest.name + ".part")
+    pos = 0
+    with open(dest, "wb") as out:
+        while pos < size:
+            end = min(size - 1, pos + chunk - 1)
+            run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
+                 "-r", f"{pos}-{end}", "-o", str(part), media_url],
+                timeout=timeout)
+            out.write(part.read_bytes())
+            pos = end + 1
+    part.unlink(missing_ok=True)
+    if dest.stat().st_size != size:
+        raise Problem("the download came back incomplete")
+
+
+def download(media_url, dest: Path, timeout=3600):
+    """Fetch a media URL, trying each transport in turn: ffmpeg stream copy
+    (it range-requests internally and is proven against these hosts), then
+    ranged-chunk curl, then a plain curl GET. Every failure reason is kept
+    and reported, so a dead end is diagnosable from the log."""
+    errors = []
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", media_url,
+             "-vn", "-c:a", "copy", str(dest)], timeout=timeout)
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+        errors.append("ffmpeg produced no file")
+    except Problem as exc:
+        errors.append(f"ffmpeg: {str(exc)[:250]}")
+    try:
+        _download_ranged(media_url, dest, timeout)
+        return dest
+    except Problem as exc:
+        errors.append(f"ranged: {str(exc)[:250]}")
+    try:
         run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
              "-o", str(dest), media_url], timeout=timeout)
-    else:
-        chunk = 8 * 1024 * 1024
-        part = dest.with_name(dest.name + ".part")
-        pos = 0
-        with open(dest, "wb") as out:
-            while pos < size:
-                end = min(size - 1, pos + chunk - 1)
-                run(["curl", "-sL", "--fail", "--retry", "3", "--retry-delay", "5",
-                     "-r", f"{pos}-{end}", "-o", str(part), media_url],
-                    timeout=timeout)
-                out.write(part.read_bytes())
-                pos = end + 1
-        part.unlink(missing_ok=True)
-    if not dest.exists() or dest.stat().st_size == 0:
-        raise Problem("apifetch: the download produced no file")
-    if size and dest.stat().st_size != size:
-        raise Problem("apifetch: the download came back incomplete")
-    return dest
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+        errors.append("plain curl produced no file")
+    except Problem as exc:
+        errors.append(f"plain: {str(exc)[:250]}")
+    raise Problem("apifetch download failed — " + " || ".join(errors))
