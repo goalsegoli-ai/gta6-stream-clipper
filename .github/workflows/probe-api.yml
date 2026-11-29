@@ -1,0 +1,75 @@
+name: probe-api
+
+on:
+  workflow_dispatch:
+    inputs:
+      worker_url:
+        description: "Cloudflare Worker base URL (no trailing slash)"
+        required: true
+        type: string
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Instance direct via curl
+        run: |
+          code=$(curl -s -o /tmp/inst.json -w "%{http_code}" -m 60 \
+            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" \
+            -H "Accept: application/json" \
+            "https://yt.chocolatemoo53.com/api/v1/videos/x1o8ZmdbPGY")
+          echo "HTTP $code, $(wc -c < /tmp/inst.json) bytes"
+          grep -q '"adaptiveFormats"' /tmp/inst.json
+
+      - name: Instance via the Worker
+        run: |
+          code=$(curl -s -o /tmp/worker.json -w "%{http_code}" -m 90 \
+            "${{ inputs.worker_url }}?id=x1o8ZmdbPGY")
+          echo "HTTP $code, $(wc -c < /tmp/worker.json) bytes"
+          grep -q '"adaptiveFormats"' /tmp/worker.json
+
+      - name: Set up yt-dlp with the unlock stack (no cookies)
+        run: |
+          pip install -q -U yt-dlp yt-dlp-ejs bgutil-ytdlp-pot-provider
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install --silent && npx tsc
+          (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+
+      - name: Client web_embedded (no cookies)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-warnings --extractor-args "youtube:player_client=web_embedded" \
+            "https://youtu.be/x1o8ZmdbPGY" > /tmp/out.json 2>/tmp/err.txt || true
+          grep -q '"formats"' /tmp/out.json && echo PASS || { echo FAIL; tail -3 /tmp/err.txt; exit 1; }
+
+      - name: Client tv_embedded (no cookies)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-warnings --extractor-args "youtube:player_client=tv_embedded" \
+            "https://youtu.be/x1o8ZmdbPGY" > /tmp/out.json 2>/tmp/err.txt || true
+          grep -q '"formats"' /tmp/out.json && echo PASS || { echo FAIL; tail -3 /tmp/err.txt; exit 1; }
+
+      - name: Client android_vr (no cookies)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_vr" \
+            "https://youtu.be/x1o8ZmdbPGY" > /tmp/out.json 2>/tmp/err.txt || true
+          grep -q '"formats"' /tmp/out.json && echo PASS || { echo FAIL; tail -3 /tmp/err.txt; exit 1; }
+
+      - name: Client ios (no cookies)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios" \
+            "https://youtu.be/x1o8ZmdbPGY" > /tmp/out.json 2>/tmp/err.txt || true
+          grep -q '"formats"' /tmp/out.json && echo PASS || { echo FAIL; tail -3 /tmp/err.txt; exit 1; }
+
+      - name: Client mweb (no cookies)
+        continue-on-error: true
+        run: |
+          yt-dlp -J --no-warnings --extractor-args "youtube:player_client=mweb" \
+            "https://youtu.be/x1o8ZmdbPGY" > /tmp/out.json 2>/tmp/err.txt || true
+          grep -q '"formats"' /tmp/out.json && echo PASS || { echo FAIL; tail -3 /tmp/err.txt; exit 1; }
