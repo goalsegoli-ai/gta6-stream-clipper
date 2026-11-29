@@ -17,6 +17,14 @@ def ytdlp_args(url, cookies=None):
     """Options every yt-dlp call for this URL needs."""
     args = ["--no-playlist", "--no-warnings"]
     youtube = "youtu" in url
+    if youtube:
+        # Cookie-free route (proven on the runners 2026-11-29): these embedded /
+        # TV / VR clients answer from datacenter IPs where the default web
+        # client hits the "sign in to confirm you're not a bot" wall. yt-dlp
+        # tries them in order; their media URLs are bound to this machine, so
+        # downloads work too — no cookies, no third-party API.
+        args += ["--extractor-args",
+                 "youtube:player_client=android_vr,tv_embedded,web_embedded,ios,mweb"]
     if youtube and not shutil.which("deno"):
         for runtime in ("node", "bun"):
             path = shutil.which(runtime)
