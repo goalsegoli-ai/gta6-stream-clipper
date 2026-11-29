@@ -1,0 +1,53 @@
+name: probe-clients3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the repo (same as the clip workflow)
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11 (same as the clip workflow)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unlock stack (deno + PO server, same as the clip workflow)
+        run: |
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install --silent && npx tsc
+          (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+
+      - name: Build a Python 3.11 venv like the tool does
+        run: |
+          python -m venv /tmp/venv311
+          /tmp/venv311/bin/pip install -q -U pip
+          /tmp/venv311/bin/pip install -q -U "yt-dlp[default]" yt-dlp-ejs bgutil-ytdlp-pot-provider
+          /tmp/venv311/bin/python --version
+          /tmp/venv311/bin/yt-dlp --version
+
+      - name: Tool command via the 3.11 venv yt-dlp
+        continue-on-error: true
+        run: |
+          /tmp/venv311/bin/yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr,tv_embedded,web_embedded,ios,mweb" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" > /tmp/out311.json 2>/tmp/err311.txt || true
+          grep -q '"formats"' /tmp/out311.json && echo PASS || { echo FAIL; tail -3 /tmp/err311.txt; exit 1; }
+
+      - name: Control — same command via system Python 3.12 yt-dlp
+        continue-on-error: true
+        run: |
+          pip install -q -U yt-dlp yt-dlp-ejs bgutil-ytdlp-pot-provider
+          python3 --version
+          yt-dlp --version
+          yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr,tv_embedded,web_embedded,ios,mweb" \
+            "https://youtu.be/x1o8ZmdbPGY?si=W1m4S_4UqRsOPUeg" > /tmp/out312.json 2>/tmp/err312.txt || true
+          grep -q '"formats"' /tmp/out312.json && echo PASS || { echo FAIL; tail -3 /tmp/err312.txt; exit 1; }
