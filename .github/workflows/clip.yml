@@ -36,6 +36,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Install ffmpeg and deno
         run: |
           sudo apt-get update
@@ -53,6 +58,26 @@ jobs:
 
       - name: Set up stream-clips (venv, packages, Whisper models)
         run: python worker/streamclips.py setup
+
+      - name: Add the YouTube unlock pieces (PO token provider + JS challenge solver)
+        run: |
+          ~/.streamclips/venv/bin/pip install -U bgutil-ytdlp-pot-provider yt-dlp-ejs
+          git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git ~/pot
+          cd ~/pot/server && npm install && npx tsc
+
+      - name: Start the PO token server
+        run: |
+          cd ~/pot/server && (node build/main.js > /tmp/pot.log 2>&1 &)
+          sleep 3
+          cat /tmp/pot.log
+
+      - name: Write the YouTube cookies from the secret
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s' "$YT_COOKIES" > "${RUNNER_TEMP}/yt-cookies.txt"
+          sed -i 's/\r$//' "${RUNNER_TEMP}/yt-cookies.txt"
+          echo "cookie file bytes: $(wc -c < "${RUNNER_TEMP}/yt-cookies.txt")"
 
       - name: Mark the job as processing
         if: inputs.job_id != ''
@@ -77,7 +102,8 @@ jobs:
           python worker/streamclips.py clip "${{ inputs.url }}" \
             --topic "${{ inputs.topic }}" \
             --clips "${{ inputs.clips }}" \
-            --brain api
+            --brain api \
+            --cookies "${RUNNER_TEMP}/yt-cookies.txt"
 
       - name: Upload clips to R2 and mark the job done
         if: success() && inputs.job_id != ''
