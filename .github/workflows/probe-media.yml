@@ -1,0 +1,83 @@
+name: probe-media
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch API JSON and inspect the media URL
+        continue-on-error: true
+        run: |
+          echo "runner public IP: $(curl -s -m 20 https://ifconfig.me || echo unknown)"
+          curl -s --fail -m 60 \
+            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" \
+            -H "Accept: application/json" \
+            "https://yt.chocolatemoo53.com/api/v1/videos/x1o8ZmdbPGY" -o /tmp/api.json
+          python3 - <<'EOF'
+          import json
+          from urllib.parse import urlparse, parse_qs
+          d = json.load(open('/tmp/api.json'))
+          af = d.get('adaptiveFormats') or []
+          def br(f):
+              try: return int(f.get('bitrate') or 0)
+              except Exception: return 0
+          aud = sorted([f for f in af if str(f.get('type','')).startswith('audio')], key=br, reverse=True)
+          u = aud[0]['url']
+          q = parse_qs(urlparse(u).query)
+          print('audio host:', urlparse(u).netloc)
+          print('has ip param:', 'ip' in q, '| ip value:', (q.get('ip') or ['-'])[0])
+          print('has expire:', 'expire' in q)
+          open('/tmp/aurl.txt','w').write(u)
+          EOF
+
+      - name: Media range download via curl
+        continue-on-error: true
+        run: |
+          code=$(curl -sL -S -m 60 -r 0-1048575 -o /tmp/a.bin -w "%{http_code}" "$(cat /tmp/aurl.txt)" 2>/tmp/curlerr.txt || true)
+          echo "HTTP $code, $(wc -c < /tmp/a.bin) bytes"; cat /tmp/curlerr.txt
+          [ "$code" = "206" ]
+
+      - name: Media range download via python urllib
+        continue-on-error: true
+        run: |
+          python3 - <<'EOF'
+          import urllib.request
+          u = open('/tmp/aurl.txt').read().strip()
+          req = urllib.request.Request(u, headers={"Range": "bytes=0-1048575", "User-Agent": "Mozilla/5.0"})
+          with urllib.request.urlopen(req, timeout=60) as fh:
+              data = fh.read()
+              print("status:", fh.status, "bytes:", len(data))
+              assert fh.status == 206 and len(data) > 100000
+          EOF
+
+      - name: Media range via instance proxy (local=true)
+        continue-on-error: true
+        run: |
+          curl -s --fail -m 60 \
+            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" \
+            -H "Accept: application/json" \
+            "https://yt.chocolatemoo53.com/api/v1/videos/x1o8ZmdbPGY?local=true" -o /tmp/api2.json
+          python3 - <<'EOF'
+          import json
+          d = json.load(open('/tmp/api2.json'))
+          af = d.get('adaptiveFormats') or []
+          def br(f):
+              try: return int(f.get('bitrate') or 0)
+              except Exception: return 0
+          aud = sorted([f for f in af if str(f.get('type','')).startswith('audio')], key=br, reverse=True)
+          open('/tmp/aurl2.txt','w').write(aud[0]['url'])
+          print('proxied host:', aud[0]['url'].split('/')[2])
+          EOF
+          code=$(curl -sL -S -m 60 -r 0-1048575 -o /tmp/a2.bin -w "%{http_code}" "$(cat /tmp/aurl2.txt)" 2>/tmp/curlerr2.txt || true)
+          echo "HTTP $code, $(wc -c < /tmp/a2.bin) bytes"; cat /tmp/curlerr2.txt
+          [ "$code" = "206" ]
+
+      - name: Media slice via ffmpeg (production method)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -y -v error -nostdin -ss 300 -i "$(cat /tmp/aurl.txt)" -t 5 -vn -c:a aac /tmp/slice.m4a \
+            && [ -s /tmp/slice.m4a ] && echo "ffmpeg slice OK: $(wc -c < /tmp/slice.m4a) bytes"
