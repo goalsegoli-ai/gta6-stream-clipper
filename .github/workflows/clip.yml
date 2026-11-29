@@ -86,6 +86,16 @@ jobs:
             -H "Prefer: return=minimal" \
             --data-binary @payload.json || echo "warning: status update failed"
 
+      - name: Diagnose the download route
+        run: |
+          echo "runner IP: $(curl -s -m 20 https://ifconfig.me || echo unknown)"
+          ~/.streamclips/venv/bin/yt-dlp --version
+          ~/.streamclips/venv/bin/pip list 2>/dev/null | grep -i -E "yt-dlp|bgutil|ejs|curl" || true
+          ~/.streamclips/venv/bin/yt-dlp -J --no-playlist --no-warnings \
+            --extractor-args "youtube:player_client=android_vr,tv_embedded,web_embedded,ios,mweb" \
+            "${{ inputs.url }}" > /tmp/diag.json 2>/tmp/diag.err || true
+          if grep -q '"formats"' /tmp/diag.json; then echo "DIAG: formats OK"; else echo "DIAG: NO FORMATS"; tail -3 /tmp/diag.err; fi
+
       - name: Make the clips
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
