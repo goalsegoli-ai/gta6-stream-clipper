@@ -105,20 +105,19 @@ jobs:
             --brain api \
             --cookies "${RUNNER_TEMP}/yt-cookies.txt"
 
-      - name: Upload clips to R2 and mark the job done
+      - name: Upload clips to storage and mark the job done
         if: success() && inputs.job_id != ''
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           JOB_ID: ${{ inputs.job_id }}
         run: |
-          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          ENDPOINT="${S3_ENDPOINT}"
           : > urls.txt
           i=0
           while IFS= read -r f; do
@@ -126,7 +125,7 @@ jobs:
             key="jobs/${JOB_ID}/clip-${i}.mp4"
             aws s3 cp "$f" "s3://${R2_BUCKET}/${key}" \
               --endpoint-url "$ENDPOINT" --content-type video/mp4
-            echo "${R2_PUBLIC_BASE%/}/${key}" >> urls.txt
+            aws s3 presign "s3://${R2_BUCKET}/${key}" --endpoint-url "$ENDPOINT" --expires-in 604800 >> urls.txt
           done < <(find out -type f -name '*.mp4' | sort)
           if [ ! -s urls.txt ]; then
             echo "No clip .mp4 files were produced"
